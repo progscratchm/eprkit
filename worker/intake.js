@@ -124,6 +124,7 @@ export async function onRequestGet({ request, env }) {
     const page = await env.UPLOADS.list({ prefix: `clients/${slug}/`, cursor, limit: 1000 });
     for (const o of page.objects) {
       const [, , category, stored] = o.key.split("/");
+      if (category === "answers") continue;   // shown in the questions form, not the file list
       files.push({ name: stored.replace(/^\d{8}T\d{6}Z-/, ""), category, size: o.size, uploaded: o.uploaded });
     }
     cursor = page.truncated ? page.cursor : undefined;
@@ -160,4 +161,67 @@ export async function onRequestPost({ request, env, waitUntil }) {
 
 export async function onRequest() {
   return json({ ok: false, error: "Method not allowed" }, 405);
+}
+
+// ---------------------------------------------------------------- onboarding answers and weights
+// GET  /api/intake/answers?code=...                 → { ok, answers|null, saved|null }
+// POST /api/intake/answers  (JSON: {code, answers}) → { ok, saved }
+// Stored as clients/<slug>/answers/latest.json plus a timestamped copy, so nothing a brand typed is lost.
+// Only known fields are kept, every value is a short string, and weights are checked as numbers.
+const ANSWER_FIELDS = {
+  channels: 300, pickup: 10, pickup_state: 2, wholesale: 10, wholesale_tag: 80, case_box: 400,
+  bundles: 3000, inserts: 1500, discontinued: 2000, refunds_keep: 10, shipping_boxes: 1500,
+  packer: 10, packer_name: 120, compostable: 10, compostable_items: 800, revenue: 20,
+  caa_registered: 10, contact_name: 120, contact_email: 160, notes: 3000,
+};
+
+function cleanAnswers(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, max] of Object.entries(ANSWER_FIELDS)) {
+    if (raw[k] == null) continue;
+    out[k] = String(raw[k]).replace(/\u0000/g, "").trim().slice(0, max);
+  }
+  const weights = Array.isArray(raw.weights) ? raw.weights.slice(0, 30) : [];
+  out.weights = weights.map((w) => ({
+    item: String(w && w.item || "").trim().slice(0, 160),
+    grams: Number(w && w.grams),
+    count: Math.max(1, Math.min(1000, Math.round(Number(w && w.count) || 1))),
+    note: String(w && w.note || "").trim().slice(0, 300),
+  })).filter((w) => w.item && Number.isFinite(w.grams) && w.grams > 0 && w.grams < 1e6);
+  return out;
+}
+
+export async function answersGet({ request, env }) {
+  if (!env.UPLOADS || !env.INTAKE_SECRET) return json({ ok: false, error: "Not switched on yet." }, 503);
+  const slug = await checkCode(new URL(request.url).searchParams.get("code"), env.INTAKE_SECRET);
+  if (!slug) return json({ ok: false, error: "That upload code isn't valid." }, 403);
+  const obj = await env.UPLOADS.get(`clients/${slug}/answers/latest.json`);
+  if (!obj) return json({ ok: true, answers: null, saved: null });
+  const d = await obj.json();
+  return json({ ok: true, answers: d.answers, saved: d.saved });
+}
+
+export async function answersPost({ request, env, waitUntil }) {
+  if (!env.UPLOADS || !env.INTAKE_SECRET) return json({ ok: false, error: "Not switched on yet. Email your answers to support@eprkit.com." }, 503);
+  if (Number(request.headers.get("content-length") || 0) > 64 * 1024) return json({ ok: false, error: "That's too long to save here. Email it to support@eprkit.com." }, 413);
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "Your answers didn't come through. Please try again." }, 400); }
+  const slug = await checkCode(body && body.code, env.INTAKE_SECRET);
+  if (!slug) return json({ ok: false, error: "That upload code isn't valid. Check the code in your welcome email." }, 403);
+  const answers = cleanAnswers(body.answers);
+  const saved = new Date().toISOString();
+  const doc = JSON.stringify({ client: slug, saved, answers }, null, 1);
+  const stamp = saved.replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const meta = { httpMetadata: { contentType: "application/json" } };
+  await env.UPLOADS.put(`clients/${slug}/answers/${stamp}-answers.json`, doc, meta);
+  await env.UPLOADS.put(`clients/${slug}/answers/latest.json`, doc, meta);
+  const filled = Object.keys(answers).filter((k) => k !== "weights" && answers[k]).length;
+  const alert = notifyText(env, `Answers: ${slug} saved ${filled} answers and ${answers.weights.length} weights`,
+    [`${slug} saved their onboarding answers.`, ``, `Answers filled: ${filled}`, `Weights: ${answers.weights.length}`,
+     ...answers.weights.map((w) => `  ${w.item}: ${w.grams} g for ${w.count}`), ``,
+     `R2 > eprkit-intake > clients/${slug}/answers/latest.json`,
+     `Apply: python3 scripts/apply_answers.py latest.json clients/${slug}`].join("\n"));
+  if (typeof waitUntil === "function") waitUntil(alert); else await alert;
+  return json({ ok: true, saved });
 }

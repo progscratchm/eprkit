@@ -473,6 +473,75 @@ INTAKE_BODY = """
   </div>
   <p class="note">Spreadsheets, CSV, PDF, photos or zip files, up to 95 MB each. Bigger than that? Zip it, or email <a href="mailto:support@eprkit.com">support@eprkit.com</a>.</p>
   <div id="progress" aria-live="polite"></div>
+
+  <form id="qform" class="card q-card" autocomplete="off">
+    <h2 style="margin:0 0 4px">How you ship</h2>
+    <p class="note" style="margin:0 0 14px">Ten minutes, and it replaces most of our call. Skip anything you're unsure of; we'll ask. You can come back and change answers any time.</p>
+    <fieldset><legend>Where do you sell?</legend>
+      <div class="checks" data-name="channels">
+        <label><input type="checkbox" value="Shopify"> Shopify</label>
+        <label><input type="checkbox" value="Amazon FBA"> Amazon, Amazon ships (FBA)</label>
+        <label><input type="checkbox" value="Amazon FBM"> Amazon, we ship</label>
+        <label><input type="checkbox" value="Wholesale"> Wholesale to stores</label>
+        <label><input type="checkbox" value="Distributor"> Distributor (UNFI, KeHE...)</label>
+        <label><input type="checkbox" value="Faire"> Faire</label>
+        <label><input type="checkbox" value="Other"> Other</label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Who packs your orders?</legend>
+      <select name="packer"><option value="">Choose</option><option value="inhouse">We do, in-house</option><option value="3pl">A 3PL or warehouse</option><option value="both">Both</option></select>
+      <input name="packer_name" type="text" placeholder="3PL name, if any">
+    </fieldset>
+    <fieldset><legend>Your shipping boxes and mailers</legend>
+      <p class="note">Which boxes or mailers do you use, and roughly which orders go in which? Include tissue, paper fill, inserts, tape if you know.</p>
+      <textarea name="shipping_boxes" rows="3" placeholder="10x8x4 mailer for 1-3 items, 12x10x6 box for bigger orders, kraft paper fill, a thank-you card"></textarea>
+    </fieldset>
+    <fieldset><legend>Do customers pick up orders locally?</legend>
+      <select name="pickup"><option value="">Choose</option><option value="no">No</option><option value="yes">Yes</option></select>
+      <select name="pickup_state"><option value="">Pickup state</option><option>AL</option><option>AK</option><option>AZ</option><option>AR</option><option>CA</option><option>CO</option><option>CT</option><option>DE</option><option>DC</option><option>FL</option><option>GA</option><option>HI</option><option>ID</option><option>IL</option><option>IN</option><option>IA</option><option>KS</option><option>KY</option><option>LA</option><option>ME</option><option>MD</option><option>MA</option><option>MI</option><option>MN</option><option>MS</option><option>MO</option><option>MT</option><option>NE</option><option>NV</option><option>NH</option><option>NJ</option><option>NM</option><option>NY</option><option>NC</option><option>ND</option><option>OH</option><option>OK</option><option>OR</option><option>PA</option><option>RI</option><option>SC</option><option>SD</option><option>TN</option><option>TX</option><option>UT</option><option>VT</option><option>VA</option><option>WA</option><option>WV</option><option>WI</option><option>WY</option></select>
+    </fieldset>
+    <fieldset><legend>Are wholesale orders in your order export?</legend>
+      <select name="wholesale"><option value="">Choose</option><option value="no">No wholesale</option><option value="tagged">Yes, tagged</option><option value="separate">Yes, but not marked</option><option value="elsewhere">They're in another system</option></select>
+      <input name="wholesale_tag" type="text" placeholder="The tag you use, e.g. wholesale">
+      <textarea name="case_box" rows="2" placeholder="Case boxes for retailers: size and how many units fit, e.g. 16x12x8 case, up to 48 units"></textarea>
+    </fieldset>
+    <fieldset><legend>Bundles, kits and gift sets</legend>
+      <p class="note">One per line: the set's SKU, then what's inside.</p>
+      <textarea name="bundles" rows="3" placeholder="SET-ROUTINE: 1 x SER1-30, 1 x CRM0-4, 1 x CLN0-8, in a rigid gift box"></textarea>
+    </fieldset>
+    <fieldset><legend>Free samples or extras you add to orders</legend>
+      <textarea name="inserts" rows="2" placeholder="1 sample sachet in every order over $50, a printed card in every order"></textarea>
+    </fieldset>
+    <fieldset><legend>Products you stopped selling during 2026</legend>
+      <textarea name="discontinued" rows="2" placeholder="MSK-MATCHA: 2 oz glass jar, black lid, no carton"></textarea>
+    </fieldset>
+    <fieldset><legend>When you refund an order that already shipped, does the customer keep the product?</legend>
+      <select name="refunds_keep"><option value="">Choose</option><option value="yes">Usually, yes</option><option value="no">No, they send it back</option><option value="mixed">It depends</option></select>
+    </fieldset>
+    <fieldset><legend>Any certified compostable packaging?</legend>
+      <select name="compostable"><option value="">Choose</option><option value="no">No</option><option value="yes">Yes</option><option value="unsure">Not sure</option></select>
+      <input name="compostable_items" type="text" placeholder="Which items, and the certification (BPI, TUV...)">
+    </fieldset>
+    <fieldset><legend>Total 2026 revenue, all channels</legend>
+      <select name="revenue"><option value="">Choose</option><option>Under $1M</option><option>$1M-$5M</option><option>$5M-$10M</option><option>$10M-$25M</option><option>$25M-$50M</option><option>Over $50M</option></select>
+    </fieldset>
+    <fieldset><legend>Have you registered with Circular Action Alliance?</legend>
+      <select name="caa_registered"><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option><option value="unsure">Not sure</option></select>
+    </fieldset>
+
+    <h2 id="weigh" style="margin:28px 0 4px">Weigh your biggest items</h2>
+    <p class="note" style="margin:0 0 6px">Weights move your report more than anything else. A kitchen scale is fine. Weigh empty packaging, several of the same item together, and enter the total: we divide.</p>
+    <table class="tbl wt"><thead><tr><th>Item</th><th class="n">Grams, total</th><th class="n">How many weighed</th></tr></thead><tbody id="wrows"></tbody></table>
+    <button type="button" class="btn ghost" id="addw">Add an item</button>
+
+    <fieldset style="margin-top:22px"><legend>Who should we ask if something's unclear?</legend>
+      <input name="contact_name" type="text" placeholder="Name"> <input name="contact_email" type="email" placeholder="Email">
+    </fieldset>
+    <fieldset><legend>Anything else we should know?</legend>
+      <textarea name="notes" rows="2"></textarea>
+    </fieldset>
+    <div class="row" style="align-items:center"><button class="btn" type="submit">Save answers</button><span id="qmsg" class="note" role="status"></span></div>
+  </form>
   <h2 style="margin-top:32px">Received so far</h2>
   <table class="tbl"><thead><tr><th>File</th><th>For</th><th class="n">Size</th><th>Received</th></tr></thead><tbody id="received"><tr><td colspan="4" class="note">Nothing yet.</td></tr></tbody></table>
   <p class="note">We check uploads every business day and email you if anything is missing or unclear.</p>
@@ -489,10 +558,17 @@ INTAKE_BODY = """
 .drop.over,.drop:focus-visible{background:#eef6f1;border-color:#1d6b47;outline:none}
 .bar{height:6px;background:#e3ebe6;border-radius:4px;overflow:hidden;margin:4px 0 12px}.bar>i{display:block;height:100%;background:#1d6b47;width:0}
 .tbl td.n,.tbl th.n{text-align:right}
+.q-card{max-width:760px;margin:28px 0}.q-card fieldset{border:0;padding:0;margin:0 0 16px}
+.q-card legend{font-weight:600;margin-bottom:6px}.q-card .note{margin:0 0 6px}
+.q-card input[type=text],.q-card input[type=email],.q-card input[type=number],.q-card select,.q-card textarea{font:inherit;padding:9px 11px;border:1px solid #c9d4cd;border-radius:8px;background:#fff;margin:0 6px 6px 0}
+.q-card textarea{width:100%;display:block}.q-card input[type=text]{min-width:260px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 16px}.checks label{font-weight:400}
+.wt{table-layout:fixed;width:100%}.wt th:first-child{width:62%}.wt input{width:100%;margin:0}.wt input[type=number]{text-align:right;max-width:120px}.wt td{padding:6px 8px}
+.btn.ghost{background:transparent;color:#1d6b47;border:1px solid #1d6b47}
 </style>
 <script>
 (function(){
-  var code = "", cats = {orders:"Order exports",products:"Product list",packaging:"Packaging",sales:"Revenue and state sales",other:"Other"};
+  var code = "", cats = {orders:"Order exports",products:"Product list",packaging:"Packaging",sales:"Retail and distributor sales",other:"Other",shopify:"Shopify connection"};
   var form = document.getElementById("codeform"), input = document.getElementById("code"), err = document.getElementById("codeerr");
   var q = new URLSearchParams(location.search).get("code"); if (q) input.value = q;
   function size(n){ return n > 1048576 ? (n/1048576).toFixed(1)+" MB" : Math.max(1, Math.round(n/1024))+" KB"; }
@@ -518,7 +594,8 @@ INTAKE_BODY = """
   form.addEventListener("submit", function(e){
     e.preventDefault(); err.textContent = ""; code = input.value.trim();
     load().then(function(){ form.hidden = true; document.getElementById("up").hidden = false;
-      history.replaceState(null, "", "/intake?code="+encodeURIComponent(code)); }).catch(function(x){ err.textContent = x.message; });
+      history.replaceState(null, "", "/intake?code="+encodeURIComponent(code)+location.hash);
+      if (/[#&]w=/.test(location.hash)) setTimeout(function(){ document.getElementById("weigh").scrollIntoView({behavior:"smooth"}); }, 300); }).catch(function(x){ err.textContent = x.message; });
   });
   function send(file, cat){
     var row = document.createElement("div"); row.innerHTML = "<div>"+esc(file.name)+" <span class=note>uploading</span></div><div class=bar><i></i></div>";
@@ -545,6 +622,55 @@ INTAKE_BODY = """
     box.addEventListener("dragleave", function(){ box.classList.remove("over"); });
     box.addEventListener("drop", function(e){ e.preventDefault(); box.classList.remove("over"); files(e.dataTransfer.files); });
   });
+  // ---- questions and weights
+  var qform = document.getElementById("qform"), wrows = document.getElementById("wrows");
+  var DEFAULT_W = ["Your most-used shipping box or mailer", "Your main product container (jar, bottle, tube)",
+                   "The carton or box around it", "Gift box, if you use one", "Paper or fill used in one order"];
+  function wrow(item, grams, count){
+    var tr = document.createElement("tr");
+    tr.innerHTML = '<td><input type="text" class="wi" aria-label="Item"></td><td class=n><input type="number" class="wg" min="0" step="0.1" aria-label="Grams, total"></td><td class=n><input type="number" class="wc" min="1" step="1" aria-label="How many weighed"></td>';
+    tr.querySelector(".wi").value = item || ""; tr.querySelector(".wg").value = grams || ""; tr.querySelector(".wc").value = count || 1;
+    wrows.appendChild(tr);
+  }
+  function hashItems(){
+    var m = location.hash.match(/[#&]w=([^&]*)/); if (!m) return null;
+    try { return decodeURIComponent(m[1]).split("|").filter(Boolean).slice(0, 15); } catch(_) { return null; }
+  }
+  document.getElementById("addw").addEventListener("click", function(){ wrow("", "", 1); });
+  function fill(a){
+    wrows.innerHTML = "";
+    var asked = hashItems() || [], done = {};
+    ((a && a.weights) || []).forEach(function(w){ done[w.item] = 1; wrow(w.item, w.grams * 1, w.count); });
+    asked.forEach(function(it){ if (!done[it]) wrow(it, "", 1); });
+    if (!wrows.children.length) DEFAULT_W.forEach(function(it){ wrow(it, "", 1); });
+    if (!a) return;
+    Array.prototype.forEach.call(qform.elements, function(el){
+      if (el.name && a[el.name] != null) el.value = a[el.name];
+    });
+    var ch = (a.channels || "").split(", ");
+    qform.querySelectorAll('[data-name=channels] input').forEach(function(c){ c.checked = ch.indexOf(c.value) >= 0; });
+  }
+  function loadAnswers(){
+    return fetch("/api/intake/answers?code="+encodeURIComponent(code)).then(function(r){ return r.json(); }).then(function(d){
+      fill(d.ok ? d.answers : null);
+      if (d.ok && d.saved) document.getElementById("qmsg").textContent = "Last saved " + new Date(d.saved).toLocaleString() + ".";
+    }).catch(function(){ fill(null); });
+  }
+  qform.addEventListener("submit", function(e){
+    e.preventDefault(); var msg = document.getElementById("qmsg"); msg.style.color = ""; msg.textContent = "Saving...";
+    var a = {};
+    Array.prototype.forEach.call(qform.elements, function(el){ if (el.name) a[el.name] = el.value; });
+    a.channels = Array.prototype.map.call(qform.querySelectorAll('[data-name=channels] input:checked'), function(c){ return c.value; }).join(", ");
+    a.weights = Array.prototype.map.call(wrows.children, function(tr){
+      return { item: tr.querySelector(".wi").value.trim(), grams: parseFloat(tr.querySelector(".wg").value), count: parseInt(tr.querySelector(".wc").value, 10) || 1 };
+    }).filter(function(w){ return w.item && w.grams > 0; });
+    fetch("/api/intake/answers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: code, answers: a }) })
+      .then(function(r){ return r.json(); }).then(function(d){
+        if (!d.ok) throw new Error(d.error || "Not saved.");
+        msg.style.color = "#1d6b47"; msg.textContent = "Saved " + new Date(d.saved).toLocaleString() + ". Thank you. Change anything and save again.";
+      }).catch(function(x){ msg.style.color = "#a5412d"; msg.textContent = x.message + " Your answers are still on this page."; });
+  });
+  var _load = load; load = function(){ return _load().then(function(r){ if (!wrows.children.length) loadAnswers(); return r; }); };
   if (q) form.requestSubmit();
 })();
 </script>

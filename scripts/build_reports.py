@@ -534,8 +534,10 @@ def write_client_summary(outdir, client_dir, cfg, work, units_by_state, ca_total
 
     confirm = []
     est_top = [c for c, _ in top if comp_est.get(c)]
+    import urllib.parse
+    weigh_url = "https://eprkit.com/intake#w=" + urllib.parse.quote("|".join(est_top[:5]), safe="")
     if est_top:
-        confirm.append("Weigh these on a kitchen scale and send us the grams: " + "; ".join(est_top[:3]) +
+        confirm.append("Weigh these on a kitchen scale and enter the grams on your upload page: " + "; ".join(est_top[:3]) +
                        ". They are your biggest items and we used typical weights.")
     if unknown:
         confirm.append(f"Tell us what packaging these SKUs use: {', '.join(s for s, _ in unknown.most_common(6))}"
@@ -566,6 +568,8 @@ def write_client_summary(outdir, client_dir, cfg, work, units_by_state, ca_total
            for i, (c, g) in enumerate(top, 1)]
     md += ["", "## What we assumed", ""] + [f"- {a}" for a in assumptions]
     md += ["", "## What we need you to confirm", ""] + [f"- {c}" for c in confirm]
+    if est_top:
+        md += ["", f"Weighing page (enter your upload code): {weigh_url}"]
     md += ["", "## Next steps", ""] + [f"{i}. {t}" for i, t in enumerate(steps, 1)]
     md += ["", "Full detail: methodology.md. Questions: support@eprkit.com", ""]
     if fails:
@@ -613,7 +617,7 @@ footer{{margin-top:14px;font-size:8.5pt;color:#4a5a52;border-top:1px solid #dfe7
 <p class=note>Fees are invoiced separately by Circular Action Alliance (or the state) from these weights.</p>
 <div class=grid><div><h2>What drives it</h2><p class=note style="margin:0 0 4px">Top {len(top)} items: {top_share:.0%} of the weight</p><ol class=d>{drv}</ol></div>
 <div><h2>What we assumed</h2><ul>{li(assumptions)}</ul></div></div>
-<h2>What we need you to confirm</h2><div class=confirm><ul>{li(confirm)}</ul></div>
+<h2>What we need you to confirm</h2><div class=confirm><ul>{li(confirm)}</ul>{f'<p class=note style="margin:4px 0 0 18px">Enter weights at <a href="{e(weigh_url)}">eprkit.com/intake</a> with your upload code. The items are listed for you.</p>' if est_top else ''}</div>
 <h2>Next steps</h2><ol class=s>{li(steps)}</ol>
 <footer>EPR Kit · support@eprkit.com · Full detail in methodology.md, sent with your files.</footer></html>"""
     with open(os.path.join(outdir, "summary-for-client.html"), "w") as f:

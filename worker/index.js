@@ -1,7 +1,7 @@
 // eprkit.com Worker: serves the static site from ./site, handles /api/intake and /api/shopify/*, and runs
 // the cron that saves finished Shopify exports.
 // Static files are served without running this code (assets.run_worker_first is only "/api/*").
-import { onRequestGet, onRequestPost, onRequest } from "./intake.js";
+import { onRequestGet, onRequestPost, onRequest, answersGet, answersPost } from "./intake.js";
 import { shopifyInstall, shopifyCallback, shopifyWebhook, shopifyCron } from "./shopify.js";
 import { appPage, appStatus, appBook } from "./app.js";
 
@@ -15,6 +15,12 @@ export default {
       const context = { request, env, waitUntil: (p) => ctx.waitUntil(p) };
       if (request.method === "GET") return onRequestGet(context);
       if (request.method === "POST") return onRequestPost(context);
+      return onRequest(context);
+    }
+    if (url.pathname === "/api/intake/answers") {
+      const context = { request, env, waitUntil: (p) => ctx.waitUntil(p) };
+      if (request.method === "GET") return answersGet(context);
+      if (request.method === "POST") return answersPost(context);
       return onRequest(context);
     }
     if (url.pathname === "/app" || url.pathname === "/app/") return appPage(env);
