@@ -481,7 +481,7 @@ def build(client_dir):
 
 
 STATE_NAMES = {"CA": "California", "OR": "Oregon", "CO": "Colorado", "MN": "Minnesota", "MD": "Maryland", "WA": "Washington"}
-FILES = {"CA": "california-supply-report.csv", "OR": "oregon-supply-report.csv", "CO": "colorado-supply-report.csv",
+FILES = {"CA": "ca-supply-report.csv", "OR": "oregon-supply-report.csv", "CO": "colorado-supply-report.csv",
          "MN": "minnesota-simplified-report.csv", "MD": "maryland-simplified-report.csv", "WA": "washington-simplified-report.csv"}
 
 
