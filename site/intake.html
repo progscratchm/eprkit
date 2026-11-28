@@ -50,6 +50,10 @@
     </div>
     <p id="shoperr" class="err" role="alert"></p>
   </form>
+  <div id="shopok" class="card shop-card" hidden>
+    <h3 style="margin:0 0 6px">&#10003; Shopify connected</h3>
+    <p class="note" id="shopokmsg" style="margin:0"></p>
+  </div>
   <p>Sell on Amazon, through a 3PL or wholesale too? Drop those files in the boxes below; send them as they are, we clean them.</p>
   <div class="drops">
     <div class="drop card" data-cat="orders"><h3>Order exports</h3><p class="note">Every channel for January 1 to December 31, 2026: Amazon, your 3PL, wholesale, any other store. Send the export exactly as your system gives it, CSV or Excel. We map the columns.</p></div>
@@ -164,6 +168,17 @@
     return fetch("/api/intake?code="+encodeURIComponent(code)).then(function(r){ return r.json(); }).then(function(d){
       if (!d.ok) throw new Error(d.error || "Something went wrong.");
       document.getElementById("client").textContent = d.client;
+      if (d.shopify) {
+        var pl = function(n, w){ n = Number(n || 0); return n.toLocaleString() + " " + w + (n === 1 ? "" : "s"); };
+        var sp = d.shopify, m = esc(sp.shop) + " is connected";
+        m += sp.connected_at ? " since " + new Date(sp.connected_at).toLocaleDateString() + ". " : ". ";
+        m += sp.exported_at
+          ? "We have your 2026 orders and products (" + pl(sp.orders, "order") + ", " + pl(sp.products, "product") + "), so you can skip those exports below."
+          : "We're pulling your 2026 orders and products now; you can skip those exports below.";
+        document.getElementById("shopokmsg").innerHTML = m;
+        document.getElementById("shopform").hidden = true;
+        document.getElementById("shopok").hidden = false;
+      }
       var rows = d.files.map(function(f){ return "<tr><td>"+esc(f.name)+"</td><td>"+esc(cats[f.category]||f.category)+"</td><td class=n>"+size(f.size)+"</td><td>"+new Date(f.uploaded).toLocaleString()+"</td></tr>"; });
       document.getElementById("received").innerHTML = rows.join("") || '<tr><td colspan="4" class="note">Nothing yet.</td></tr>';
     });

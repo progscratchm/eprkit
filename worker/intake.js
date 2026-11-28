@@ -124,13 +124,23 @@ export async function onRequestGet({ request, env }) {
     const page = await env.UPLOADS.list({ prefix: `clients/${slug}/`, cursor, limit: 1000 });
     for (const o of page.objects) {
       const [, , category, stored] = o.key.split("/");
-      if (category === "answers") continue;   // shown in the questions form, not the file list
+      if (category === "answers" || category === "shopify") continue;   // shown in their own sections, not the file list
       files.push({ name: stored.replace(/^\d{8}T\d{6}Z-/, ""), category, size: o.size, uploaded: o.uploaded });
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   files.sort((a, b) => String(b.uploaded).localeCompare(String(a.uploaded)));
-  return json({ ok: true, client: slug, files });
+  // Shopify connection state, without the token: shop, when it connected, and whether the 2026 export finished.
+  let shopify = null;
+  const conn = await env.UPLOADS.get(`clients/${slug}/shopify/connection.json`);
+  if (conn) {
+    const c = JSON.parse(await conn.text());
+    const st = await env.UPLOADS.get(`clients/${slug}/shopify/status.json`);
+    const s = st ? JSON.parse(await st.text()) : {};
+    shopify = { shop: c.shop, connected_at: c.connected_at || null,
+      exported_at: s.exported_at || null, orders: s.orders ?? null, products: s.products ?? null };
+  }
+  return json({ ok: true, client: slug, files, shopify });
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
