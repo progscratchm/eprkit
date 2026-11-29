@@ -1,2 +1,5 @@
 /shopify-media/*
   Access-Control-Allow-Origin: https://apps.shopify.com
+
+/stripe-media/*
+  Access-Control-Allow-Origin: https://dashboard.stripe.com
