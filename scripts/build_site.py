@@ -454,15 +454,11 @@ INTAKE_BODY = """
 
 <div id="up" hidden>
   <p>Uploading for <b id="client"></b>.</p>
-  <form id="shopform" class="card shop-card" autocomplete="off">
-    <h3 style="margin:0 0 6px">Fastest: connect your Shopify store</h3>
-    <p class="note" style="margin:0 0 10px">We pull your 2026 orders and your product list for you, so you can skip the order and product exports below. Read-only: we see SKUs, quantities and ship-to state, never customer names, emails or payment details. Disconnect any time in Shopify under Settings &gt; Apps.</p>
-    <div class="row">
-      <input id="shop" name="shop" type="text" spellcheck="false" placeholder="your-store.myshopify.com" required style="flex:1;min-width:0">
-      <button class="btn" type="submit">Connect Shopify</button>
-    </div>
-    <p id="shoperr" class="err" role="alert"></p>
-  </form>
+  <div id="shopform" class="card shop-card">
+    <h3 style="margin:0 0 6px">Fastest: install EPR Kit on your Shopify store</h3>
+    <p class="note" style="margin:0 0 10px">Shopify asks you to pick your store and approve read-only access, then EPR Kit opens inside your Shopify admin and pulls your 2026 orders and product list, so you can skip the order and product exports below. We see SKUs, quantities and ship-to state, never customer names, emails or payment details. Remove it any time in Shopify under Settings &gt; Apps. Reply to our email once it's installed and we'll link it to this page.</p>
+    <a class="btn" target="_blank" rel="noopener" href="https://admin.shopify.com/oauth/install?client_id=ec8292dcaae33944e356628ef756678c">Install on Shopify</a>
+  </div>
   <div id="shopok" class="card shop-card" hidden>
     <h3 style="margin:0 0 6px">&#10003; Shopify connected</h3>
     <p class="note" id="shopokmsg" style="margin:0"></p>
@@ -596,16 +592,6 @@ INTAKE_BODY = """
       document.getElementById("received").innerHTML = rows.join("") || '<tr><td colspan="4" class="note">Nothing yet.</td></tr>';
     });
   }
-  document.getElementById("shopform").addEventListener("submit", function(e){
-    e.preventDefault();
-    var shop = document.getElementById("shop").value.trim().toLowerCase().replace(/^https?:\\/\\//, "").replace(/\\/.*$/, "");
-    if (shop && shop.indexOf(".") < 0) shop += ".myshopify.com";
-    if (!/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(shop)) {
-      document.getElementById("shoperr").textContent = "Use your Shopify admin address, ending in .myshopify.com (Shopify: Settings > Domains).";
-      return;
-    }
-    location.href = "/api/shopify/install?shop=" + encodeURIComponent(shop) + "&code=" + encodeURIComponent(code);
-  });
   form.addEventListener("submit", function(e){
     e.preventDefault(); err.textContent = ""; code = input.value.trim();
     load().then(function(){ form.hidden = true; document.getElementById("up").hidden = false;
