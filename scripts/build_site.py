@@ -725,7 +725,7 @@ BOOK_BODY = """
     <div><label for="be">Work email</label><input id="be" name="email" type="email" required autocomplete="email"></div>
     <div><label for="bc">Company</label><input id="bc" name="company" required autocomplete="organization"></div>
     <div><label>How should we meet?</label>
-      <div class="bk-r"><label><input type="radio" name="medium" value="video" checked> Video link (we email it)</label>
+      <div class="bk-r"><label><input type="radio" name="medium" value="video" checked> Video, in your browser</label>
       <label><input type="radio" name="medium" value="phone"> Phone, we call you</label></div></div>
     <div id="bphw" hidden><label for="bp">Phone number</label><input id="bp" name="phone" type="tel" autocomplete="tel"></div>
     <div><label for="bnote">Anything we should know? <span class="note">(optional)</span></label><textarea id="bnote" name="note" rows="3" placeholder="Where you sell, roughly how many orders a year, a question you have"></textarea></div>
@@ -817,6 +817,7 @@ BOOK_BODY = """
       if (!d.ok) { $("bkerr").textContent = d.error; if (/available|took/.test(d.error)) load(); return; }
       $("bk").hidden = true; $("bkdone").hidden = false;
       $("bkdonemsg").textContent = $("bkwhen").textContent + ". A confirmation with a calendar invite is on its way to " + f.email.value + ".";
+      if (d.room) { var p = document.createElement("p"); p.style.margin = "10px 0 0"; p.innerHTML = 'Your video link (no account or download needed): <a></a>'; p.querySelector("a").href = d.room; p.querySelector("a").textContent = d.room; $("bkdone").appendChild(p); }
     }).catch(function(){ go.disabled = false; go.textContent = "Book this time"; $("bkerr").textContent = "That didn't go through. Please try again."; });
   };
   load();

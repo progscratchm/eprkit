@@ -9,7 +9,11 @@
 // GET  /api/book/booking?id=…&t=…             → { ok, booking }   (for the cancel page)
 // POST /api/book/cancel (JSON: id, t)         → { ok }
 //
-// Uses the existing bindings: UPLOADS (R2), INTAKE_SECRET (HMAC for cancel links), RESEND_API_KEY, NOTIFY_TO.
+// GET  /api/book/feed.ics?k=…                  → all upcoming bookings as a calendar feed (subscribe once in Outlook)
+//
+// Uses the existing bindings: UPLOADS (R2), INTAKE_SECRET (HMAC for cancel and feed links), RESEND_API_KEY, NOTIFY_TO.
+// Optional: DAILY_API_KEY (secret). When set, each video booking gets its own Daily.co room (no account needed to join);
+// the room opens 15 minutes before the call and closes 2 hours after. Rooms are deleted by bookCron after the call.
 
 const TZ = "America/New_York";
 // Day of week (0 = Sunday) → start times, each a 15-minute call with 15 minutes of buffer after it.
@@ -94,20 +98,66 @@ function b64(s) { let bin = ""; for (const c of new TextEncoder().encode(s)) bin
 function icsStamp(ms) { return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""); }
 function icsText(s) { return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
 
-function ics(b, cancelled = false) {
-  const start = Date.parse(b.slot);
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//EPR Kit//Bookings//EN", `METHOD:${cancelled ? "CANCEL" : "PUBLISH"}`,
-    "BEGIN:VEVENT", `UID:${b.id}@eprkit.com`, `DTSTAMP:${icsStamp(Date.now())}`, `DTSTART:${icsStamp(start)}`,
+const DAILY = "https://api.daily.co/v1/rooms";
+
+async function dailyRoom(env, slot) {
+  if (!env.DAILY_API_KEY) return null;
+  const start = Math.floor(Date.parse(slot) / 1000);
+  const name = "eprkit-" + Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 14);
+  try {
+    const r = await fetch(DAILY, {
+      method: "POST", headers: { authorization: `Bearer ${String(env.DAILY_API_KEY).trim()}`, "content-type": "application/json" },
+      body: JSON.stringify({ name, privacy: "public", properties: {
+        nbf: start - 15 * 60, exp: start + 2 * 3600, eject_at_room_exp: true, max_participants: 6,
+        enable_prejoin_ui: true, enable_chat: true, enable_screenshare: true, enable_people_ui: true, lang: "en" } }),
+    });
+    if (!r.ok) { console.log("daily room failed", r.status, await r.text()); return null; }
+    const d = await r.json();
+    return { name: d.name, url: d.url };
+  } catch (e) { console.log("daily room error", String(e)); return null; }
+}
+
+async function dailyDelete(env, name) {
+  if (!env.DAILY_API_KEY || !name) return true;
+  try {
+    const r = await fetch(`${DAILY}/${encodeURIComponent(name)}`, { method: "DELETE",
+      headers: { authorization: `Bearer ${String(env.DAILY_API_KEY).trim()}` } });
+    return r.ok || r.status === 404;
+  } catch { return false; }
+}
+
+function where(b) {
+  if (b.medium === "phone") return { text: `We'll call you at ${b.phone}.`, loc: `Phone: ${b.phone}` };
+  if (b.room) return { text: `Join here (no account or download needed): ${b.room.url}`, loc: b.room.url };
+  return { text: "We'll email you a video link before the call.", loc: "Video call (link by email)" };
+}
+
+function vevent(b, cancelled, attendee) {
+  const start = Date.parse(b.slot), w = where(b);
+  const lines = ["BEGIN:VEVENT", `UID:${b.id}@eprkit.com`, `DTSTAMP:${icsStamp(Date.now())}`, `DTSTART:${icsStamp(start)}`,
     `DTEND:${icsStamp(start + CALL_MIN * 60000)}`, `SUMMARY:${icsText(`EPR Kit intro call: ${b.company}`)}`,
-    `DESCRIPTION:${icsText(`15 minutes on ${b.company}'s 2027 packaging EPR reports.\n${b.medium === "phone" ? "We'll call " + b.phone : "Video link to follow by email."}\nQuestions: support@eprkit.com`)}`,
-    `LOCATION:${icsText(b.medium === "phone" ? "Phone: " + b.phone : "Video call (link by email)")}`,
-    `STATUS:${cancelled ? "CANCELLED" : "CONFIRMED"}`, `SEQUENCE:${cancelled ? 1 : 0}`, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+    `DESCRIPTION:${icsText(`15 minutes on ${b.company}'s 2027 packaging EPR reports.\n${w.text}\nQuestions: support@eprkit.com`)}`,
+    `LOCATION:${icsText(w.loc)}`];
+  if (b.room) lines.push(`URL:${b.room.url}`);
+  if (attendee) lines.push("ORGANIZER;CN=EPR Kit:mailto:support@eprkit.com",
+    `ATTENDEE;CN=${icsText(b.name)};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=FALSE:mailto:${b.email}`);
+  lines.push(`STATUS:${cancelled ? "CANCELLED" : "CONFIRMED"}`, `SEQUENCE:${cancelled ? 1 : 0}`,
+    "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:EPR Kit call", "TRIGGER:-PT10M", "END:VALARM", "END:VEVENT");
+  return lines;
+}
+
+// method: REQUEST (booker's invite, shows "Add to calendar"), CANCEL, or PUBLISH (copies and the feed).
+function ics(b, cancelled = false, forBooker = false) {
+  const method = forBooker ? (cancelled ? "CANCEL" : "REQUEST") : "PUBLISH";
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//EPR Kit//Bookings//EN", "CALSCALE:GREGORIAN", `METHOD:${method}`,
+    ...vevent(b, cancelled, forBooker), "END:VCALENDAR", ""].join("\r\n");
 }
 
 async function send(env, { to, subject, text, replyTo, invite }) {
   if (!env.RESEND_API_KEY) return false;
   const body = { from: FROM, to: [to], subject, text, reply_to: replyTo || env.NOTIFY_TO || "support@eprkit.com" };
-  if (invite) body.attachments = [{ filename: "eprkit-call.ics", content: b64(invite), content_type: "text/calendar" }];
+  if (invite) body.attachments = [{ filename: "invite.ics", content: b64(invite),
+    content_type: `text/calendar; charset=utf-8; method=${(invite.match(/METHOD:(\w+)/) || [])[1] || "PUBLISH"}` }];
   try {
     const r = await fetch(env.RESEND_API_URL || "https://api.resend.com/emails", {
       method: "POST", headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
@@ -154,24 +204,29 @@ export async function bookCreate({ request, env, waitUntil }) {
   });
   if (!put) return json({ ok: false, error: "Someone just took that time. Please pick another." }, 409);
 
+  if (b.medium === "video") {
+    b.room = await dailyRoom(env, b.slot);
+    if (b.room) await env.UPLOADS.put(keyFor(b.slot), JSON.stringify(b), { httpMetadata: { contentType: "application/json" } });
+  }
   const t = await token(env, b.id);
+  const feedUrl = `https://eprkit.com/api/book/feed.ics?k=${await token(env, "feed")}`;
   const cancelUrl = `https://eprkit.com/book?cancel=${b.id}.${t}`;
   const when = whenText(b.slot);
-  const how = b.medium === "phone" ? `We'll call you at ${b.phone}.` : "We'll email you a video link before the call.";
-  const invite = ics(b);
+  const how = where(b).text;
   const mails = Promise.all([
-    send(env, { to: b.email, subject: `Confirmed: EPR Kit call, ${when}`, invite,
-      text: [`Hi ${b.name.split(" ")[0]},`, "", `Your 15-minute call is booked for ${when}. ${how}`, "",
+    send(env, { to: b.email, subject: `Confirmed: EPR Kit call, ${when}`, invite: ics(b, false, true),
+      text: [`Hi ${b.name.split(" ")[0]},`, "", `Your 15-minute call is booked for ${when}.`, "", how, "",
         `We'll cover which states ${b.company} owes 2027 packaging EPR reports in, what they need, and what we'd deliver.`,
         "The calendar invite is attached.", "", `Need to cancel? ${cancelUrl}`, "", "The EPR Kit team", "support@eprkit.com · eprkit.com",
         "418 Broadway, Ste N, Albany, NY 12207"].join("\n") }),
-    send(env, { to: env.NOTIFY_TO || "support@eprkit.com", replyTo: b.email, subject: `Call booked: ${b.company}, ${when}`, invite,
+    send(env, { to: env.NOTIFY_TO || "support@eprkit.com", replyTo: b.email, subject: `Call booked: ${b.company}, ${when}`, invite: ics(b),
       text: [`${b.name} (${b.email}) from ${b.company} booked ${when}.`, "",
-        b.medium === "phone" ? `Call them at ${b.phone}.` : "They want video: email them a link before the call.",
-        b.note ? `\nNote: ${b.note}` : "", "", `Cancel link (theirs): ${cancelUrl}`, `R2: ${keyFor(b.slot)}`].join("\n") }),
+        b.medium === "phone" ? `Call them at ${b.phone}.` : b.room ? `Video: ${b.room.url}` : "They want video, but no room was created (DAILY_API_KEY missing or Daily failed): email them a link.",
+        b.note ? `\nNote: ${b.note}` : "", "", `Cancel link (theirs): ${cancelUrl}`, `R2: ${keyFor(b.slot)}`, "",
+        `All bookings as a calendar (subscribe once in Outlook: Add calendar > Subscribe from web): ${feedUrl}`].join("\n") }),
   ]);
   if (typeof waitUntil === "function") waitUntil(mails); else await mails;
-  return json({ ok: true, slot: b.slot, when });
+  return json({ ok: true, slot: b.slot, when, room: b.room ? b.room.url : null });
 }
 
 async function findBooking(env, id, t) {
@@ -185,7 +240,7 @@ export async function bookGet({ request, env }) {
   const u = new URL(request.url);
   const b = await findBooking(env, u.searchParams.get("id"), u.searchParams.get("t"));
   if (!b) return json({ ok: false, error: "We couldn't find that booking. It may already be cancelled." }, 404);
-  return json({ ok: true, booking: { when: whenText(b.slot), company: b.company, slot: b.slot } });
+  return json({ ok: true, booking: { when: whenText(b.slot), company: b.company, slot: b.slot, room: b.room ? b.room.url : null } });
 }
 
 export async function bookCancel({ request, env, waitUntil }) {
@@ -193,9 +248,10 @@ export async function bookCancel({ request, env, waitUntil }) {
   const b = await findBooking(env, d.id, d.t);
   if (!b) return json({ ok: false, error: "We couldn't find that booking. It may already be cancelled." }, 404);
   await env.UPLOADS.delete(keyFor(b.slot));
+  if (b.room) await dailyDelete(env, b.room.name);
   const when = whenText(b.slot), invite = ics(b, true);
   const mails = Promise.all([
-    send(env, { to: b.email, subject: `Cancelled: EPR Kit call, ${when}`, invite,
+    send(env, { to: b.email, subject: `Cancelled: EPR Kit call, ${when}`, invite: ics(b, true, true),
       text: [`Hi ${b.name.split(" ")[0]},`, "", `Your call on ${when} is cancelled. Book another time any time: https://eprkit.com/book`,
         "", "The EPR Kit team", "support@eprkit.com"].join("\n") }),
     send(env, { to: env.NOTIFY_TO || "support@eprkit.com", replyTo: b.email, subject: `Call cancelled: ${b.company}, ${when}`, invite,
@@ -203,4 +259,44 @@ export async function bookCancel({ request, env, waitUntil }) {
   ]);
   if (typeof waitUntil === "function") waitUntil(mails); else await mails;
   return json({ ok: true });
+}
+
+async function allBookings(env) {
+  const out = []; let cursor;
+  do {
+    const page = await env.UPLOADS.list({ prefix: "bookings/", cursor, limit: 1000 });
+    for (const o of page.objects) out.push(o.key);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+export async function bookFeed({ request, env }) {
+  const k = new URL(request.url).searchParams.get("k");
+  if (!env.UPLOADS || !env.INTAKE_SECRET || !sameString(k, await token(env, "feed"))) return new Response("Not found", { status: 404 });
+  const since = Date.now() - 30 * 86400000, events = [];
+  for (const key of await allBookings(env)) {
+    if (Date.parse(key.slice(9, -5)) < since) continue;
+    const o = await env.UPLOADS.get(key); if (!o) continue;
+    const b = JSON.parse(await o.text());
+    const ev = vevent(b, false, false);
+    ev.splice(ev.indexOf("BEGIN:VALARM"), 0, `DESCRIPTION:${icsText(`${b.name} <${b.email}>, ${b.company}. ${where(b).text}${b.note ? "\nNote: " + b.note : ""}`)}`);
+    events.push(...ev.filter((l, i, a) => !(l.startsWith("DESCRIPTION:15 minutes"))));
+  }
+  const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//EPR Kit//Bookings//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "X-WR-CALNAME:EPR Kit calls", "X-PUBLISHED-TTL:PT15M", "REFRESH-INTERVAL;VALUE=DURATION:PT15M", ...events, "END:VCALENDAR", ""].join("\r\n");
+  return new Response(body, { headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+}
+
+// Runs with the existing 10-minute cron: deletes Daily rooms 3+ hours after their call.
+export async function bookCron(env) {
+  if (!env.UPLOADS || !env.DAILY_API_KEY) return;
+  const cutoff = Date.now() - 3 * 3600000;
+  for (const key of await allBookings(env)) {
+    if (Date.parse(key.slice(9, -5)) > cutoff) continue;
+    const o = await env.UPLOADS.get(key); if (!o) continue;
+    const b = JSON.parse(await o.text());
+    if (!b.room || b.room_deleted) continue;
+    if (await dailyDelete(env, b.room.name)) { b.room_deleted = true; await env.UPLOADS.put(key, JSON.stringify(b)); }
+  }
 }

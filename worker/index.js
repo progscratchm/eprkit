@@ -4,11 +4,12 @@
 import { onRequestGet, onRequestPost, onRequest, answersGet, answersPost } from "./intake.js";
 import { shopifyInstall, shopifyCallback, shopifyWebhook, shopifyCron } from "./shopify.js";
 import { appPage, appStatus, appBook } from "./app.js";
-import { bookSlots, bookCreate, bookGet, bookCancel } from "./book.js";
+import { bookSlots, bookCreate, bookGet, bookCancel, bookFeed, bookCron } from "./book.js";
 
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(shopifyCron(env));
+    ctx.waitUntil(bookCron(env));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -30,6 +31,7 @@ export default {
       if (url.pathname === "/api/book" && request.method === "POST") return bookCreate(context);
       if (url.pathname === "/api/book/booking" && request.method === "GET") return bookGet(context);
       if (url.pathname === "/api/book/cancel" && request.method === "POST") return bookCancel(context);
+      if (url.pathname === "/api/book/feed.ics" && request.method === "GET") return bookFeed(context);
     }
     if (url.pathname === "/app" || url.pathname === "/app/") return appPage(env);
     if (url.pathname === "/api/app/status" && request.method === "GET") return appStatus(request, env, (p) => ctx.waitUntil(p));
