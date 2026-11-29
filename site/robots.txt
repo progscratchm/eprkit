@@ -1,4 +1,5 @@
 User-agent: *
 Disallow: /intake
+Disallow: /book
 Disallow: /api/
 Sitemap: https://eprkit.com/sitemap.xml

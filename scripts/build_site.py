@@ -696,6 +696,139 @@ with open(os.path.join(SITE, "intake.html")) as f:
 with open(os.path.join(SITE, "intake.html"), "w") as f:
     f.write(_h.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex, nofollow">', 1))
 
+
+# ---------------------------------------------------------------- booking (noindex)
+BOOK_BODY = """
+<style>
+.bk-days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin:0 0 14px}
+.bk-day{flex:0 0 auto;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit;text-align:center;min-width:72px}
+.bk-day b{display:block;font-size:18px}.bk-day small{color:var(--muted);font-size:12px}
+.bk-day[aria-pressed=true]{border-color:#1d6b47;background:#eef6f1}
+.bk-times{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.bk-t{border:1.5px solid #1d6b47;color:#1d6b47;background:#fff;border-radius:8px;padding:10px;font:inherit;font-weight:600;cursor:pointer}
+.bk-t[aria-pressed=true]{background:#1d6b47;color:#fff}
+.bk-f{display:grid;gap:12px;margin-top:18px}.bk-f label{font-weight:600;font-size:15px}
+.bk-f input,.bk-f textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.bk-hp{position:absolute;left:-9999px}.bk-f[hidden]{display:none}
+.bk-r{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:6px}.bk-r label{display:inline-flex;align-items:center;gap:6px;font-weight:400;margin:0}.bk-r input{width:auto}.err{color:#a3261b}
+</style>
+<h1>Book a 15-minute call</h1>
+<p class="lead">We'll go through which states your brand owes 2027 packaging reports in, what each one needs, and what we'd deliver. No prep needed.</p>
+
+<div id="bk" class="card">
+  <p class="note" id="bktz" style="margin:0 0 12px">Loading times&hellip;</p>
+  <div class="bk-days" id="bkdays"></div>
+  <div class="bk-times" id="bktimes"></div>
+  <form id="bkform" class="bk-f" hidden autocomplete="on">
+    <p style="margin:0"><b id="bkwhen"></b></p>
+    <div><label for="bn">Your name</label><input id="bn" name="name" required autocomplete="name"></div>
+    <div><label for="be">Work email</label><input id="be" name="email" type="email" required autocomplete="email"></div>
+    <div><label for="bc">Company</label><input id="bc" name="company" required autocomplete="organization"></div>
+    <div><label>How should we meet?</label>
+      <div class="bk-r"><label><input type="radio" name="medium" value="video" checked> Video link (we email it)</label>
+      <label><input type="radio" name="medium" value="phone"> Phone, we call you</label></div></div>
+    <div id="bphw" hidden><label for="bp">Phone number</label><input id="bp" name="phone" type="tel" autocomplete="tel"></div>
+    <div><label for="bnote">Anything we should know? <span class="note">(optional)</span></label><textarea id="bnote" name="note" rows="3" placeholder="Where you sell, roughly how many orders a year, a question you have"></textarea></div>
+    <input class="bk-hp" name="website_url" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div><button class="btn" type="submit" id="bkgo">Book this time</button></div>
+    <p id="bkerr" class="err" role="alert"></p>
+  </form>
+</div>
+<div id="bkdone" class="card" hidden>
+  <h3 style="margin:0 0 6px">&#10003; You're booked</h3>
+  <p id="bkdonemsg" style="margin:0"></p>
+</div>
+<div id="bkcancel" class="card" hidden>
+  <h3 style="margin:0 0 6px" id="bkch">Cancel your call?</h3>
+  <p id="bkcmsg"></p>
+  <button class="btn" id="bkcgo">Cancel the call</button>
+  <p id="bkcerr" class="err" role="alert"></p>
+</div>
+<p class="note" style="margin-top:18px">Prefer email? <a href="mailto:support@eprkit.com">support@eprkit.com</a></p>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York";
+  var fmt = function(o){ return new Intl.DateTimeFormat("en-US", Object.assign({timeZone: tz}, o)); };
+  var dayKey = fmt({year:"numeric",month:"2-digit",day:"2-digit"});
+  var chosen = null;
+  function post(url, body){ return fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json();}); }
+
+  var cq = new URLSearchParams(location.search).get("cancel");
+  if (cq) {
+    $("bk").hidden = true; $("bkcancel").hidden = false;
+    var parts = cq.split("."), id = parts[0], t = parts[1];
+    fetch("/api/book/booking?id="+encodeURIComponent(id)+"&t="+encodeURIComponent(t||"")).then(function(r){return r.json();}).then(function(d){
+      if (!d.ok) { $("bkch").textContent = "Nothing to cancel"; $("bkcmsg").innerHTML = d.error + ' <a href="/book">Book a time</a>'; $("bkcgo").hidden = true; return; }
+      $("bkcmsg").textContent = d.booking.company + ", " + fmt({weekday:"long",month:"long",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(new Date(d.booking.slot)) + ".";
+    });
+    $("bkcgo").onclick = function(){
+      $("bkcgo").disabled = true;
+      post("/api/book/cancel",{id:id,t:t}).then(function(d){
+        if (!d.ok) { $("bkcerr").textContent = d.error; $("bkcgo").disabled = false; return; }
+        $("bkch").textContent = "Cancelled"; $("bkcmsg").innerHTML = 'Your call is cancelled. <a href="/book">Pick another time</a> whenever suits you.'; $("bkcgo").hidden = true;
+      });
+    };
+    return;
+  }
+
+  function load(){
+    fetch("/api/book/slots").then(function(r){return r.json();}).then(function(d){
+      if (!d.ok) { $("bktz").textContent = d.error; return; }
+      var days = {}, order = [];
+      d.slots.forEach(function(s){ var k = dayKey.format(new Date(s)); if (!days[k]) { days[k] = []; order.push(k); } days[k].push(s); });
+      $("bktz").textContent = order.length ? "Times shown in your time zone (" + tz.replace(/_/g," ") + "). Calls are 15 minutes." : "No open times in the next three weeks. Email support@eprkit.com and we'll find one.";
+      var box = $("bkdays"); box.innerHTML = "";
+      order.forEach(function(k, i){
+        var first = new Date(days[k][0]), b = document.createElement("button");
+        b.type = "button"; b.className = "bk-day"; b.setAttribute("aria-pressed", i === 0);
+        b.innerHTML = "<small>" + fmt({weekday:"short"}).format(first) + "</small><b>" + fmt({day:"numeric"}).format(first) + "</b><small>" + fmt({month:"short"}).format(first) + "</small>";
+        b.onclick = function(){ [].forEach.call(box.children, function(c){ c.setAttribute("aria-pressed", c === b); }); times(days[k]); };
+        box.appendChild(b);
+      });
+      if (order.length) times(days[order[0]]);
+    }).catch(function(){ $("bktz").textContent = "Times didn't load. Refresh, or email support@eprkit.com."; });
+  }
+  function times(list){
+    var box = $("bktimes"); box.innerHTML = ""; $("bkform").hidden = true; chosen = null;
+    list.forEach(function(s){
+      var b = document.createElement("button"); b.type = "button"; b.className = "bk-t"; b.setAttribute("aria-pressed", false);
+      b.textContent = fmt({hour:"numeric",minute:"2-digit"}).format(new Date(s));
+      b.onclick = function(){
+        [].forEach.call(box.children, function(c){ c.setAttribute("aria-pressed", c === b); });
+        chosen = s; $("bkform").hidden = false; $("bkerr").textContent = "";
+        $("bkwhen").textContent = fmt({weekday:"long",month:"long",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"}).format(new Date(s));
+        $("bn").focus();
+      };
+      box.appendChild(b);
+    });
+  }
+  [].forEach.call(document.querySelectorAll("input[name=medium]"), function(r){
+    r.onchange = function(){ var ph = document.querySelector("input[name=medium]:checked").value === "phone"; $("bphw").hidden = !ph; $("bp").required = ph; };
+  });
+  $("bkform").onsubmit = function(e){
+    e.preventDefault(); if (!chosen) return;
+    var f = e.target, go = $("bkgo"); go.disabled = true; go.textContent = "Booking…"; $("bkerr").textContent = "";
+    post("/api/book", {slot: chosen, name: f.name.value, email: f.email.value, company: f.company.value,
+      medium: f.querySelector("input[name=medium]:checked").value, phone: f.phone.value, note: f.note.value, website_url: f.website_url.value})
+    .then(function(d){
+      go.disabled = false; go.textContent = "Book this time";
+      if (!d.ok) { $("bkerr").textContent = d.error; if (/available|took/.test(d.error)) load(); return; }
+      $("bk").hidden = true; $("bkdone").hidden = false;
+      $("bkdonemsg").textContent = $("bkwhen").textContent + ". A confirmation with a calendar invite is on its way to " + f.email.value + ".";
+    }).catch(function(){ go.disabled = false; go.textContent = "Book this time"; $("bkerr").textContent = "That didn't go through. Please try again."; });
+  };
+  load();
+})();
+</script>
+"""
+page("book.html", "Book a call", "Book a 15-minute call with EPR Kit about your 2027 packaging EPR reports.", BOOK_BODY)
+with open(os.path.join(SITE, "book.html")) as f:
+    _h = f.read()
+with open(os.path.join(SITE, "book.html"), "w") as f:
+    f.write(_h.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex">', 1))
+
 # ---------------------------------------------------------------- sitemap
 pages = ["", "guides/", "guides/california-sb54-supply-report.html", "guides/oregon-epr-exemptions.html", "lookup.html",
          "methodology.html", "sample-report.html", "changes.html", "privacy.html", "terms.html"]
@@ -705,5 +838,5 @@ with open(os.path.join(SITE, "sitemap.xml"), "w") as f:
         f.write(f"  <url><loc>https://eprkit.com/{p}</loc><lastmod>2026-11-26</lastmod></url>\n")
     f.write("</urlset>\n")
 with open(os.path.join(SITE, "robots.txt"), "w") as f:
-    f.write("User-agent: *\nDisallow: /intake\nDisallow: /api/\nSitemap: https://eprkit.com/sitemap.xml\n")
+    f.write("User-agent: *\nDisallow: /intake\nDisallow: /book\nDisallow: /api/\nSitemap: https://eprkit.com/sitemap.xml\n")
 print("built", len(pages) - 1, "pages; CA sample rows:", len(ca_rows), "OR sample rows:", len(or_rows))
