@@ -29,7 +29,7 @@ const API_VERSION = "2026-10";
 // the two base scopes; add it with the SHOPIFY_SCOPES variable once approved.
 const DEFAULT_SCOPES = "read_products,read_orders";
 const SHOP_RE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
-const YEAR = 2026;
+export const YEAR = 2026;
 
 export const ORDERS_QUERY = `{
   orders(query: "created_at:>=${YEAR}-01-01 AND created_at:<${YEAR + 1}-01-01") {

@@ -12,7 +12,7 @@
 // cron in worker/shopify.js saves the exports for both paths.
 
 import { checkCode, notifyText } from "./intake.js";
-import { saveConnection, freshToken, startBulk, ORDERS_QUERY, PRODUCTS_QUERY, gql, sec } from "./shopify.js";
+import { saveConnection, freshToken, startBulk, ORDERS_QUERY, PRODUCTS_QUERY, gql, sec, YEAR } from "./shopify.js";
 
 const PRICE = { amount: 1500, currencyCode: "USD" };
 const PURCHASE_NAME = "EPR Kit: 2027 packaging EPR reports (all states you owe)";
@@ -136,12 +136,33 @@ async function purchases(shop, token) {
   };
 }
 
+// Live counts straight from Shopify, so the app always shows what the store holds right now.
+async function liveCounts(shop, token) {
+  const d = await gql(shop, token, `{
+    ordersCount(query: "created_at:>=${YEAR}-01-01 AND created_at:<${YEAR + 1}-01-01", limit: null) { count }
+    productsCount(limit: null) { count }
+  }`);
+  return { orders: d.ordersCount.count, products: d.productsCount.count };
+}
+
 export async function appStatus(request, env, waitUntil) {
   if (!env.UPLOADS || !env.SHOPIFY_API_SECRET) return json({ ok: false, error: "Not configured" }, 503);
   const c = await connect(request, env, waitUntil);
   if (c.error) return c.error;
   const status = await readStatus(env, c.slug);
-  const job = await env.UPLOADS.get(`shopify-jobs/${c.slug}.json`);
+  let job = await env.UPLOADS.get(`shopify-jobs/${c.slug}.json`);
+  let live = null;
+  try { live = await liveCounts(c.shop, c.token); } catch (e) { console.log("live count failed", c.slug, String(e)); }
+  // New or deleted orders/products since the last export: export again so our copy matches Shopify.
+  if (live && status.exported_at && !job && (live.orders !== status.orders || live.products !== status.products)) {
+    try {
+      const j = { slug: c.slug, shop: c.shop, started_at: new Date().toISOString(), ops: {}, resync: true };
+      j.ops.orders = await startBulk(c.shop, c.token, ORDERS_QUERY);
+      j.ops.products = await startBulk(c.shop, c.token, PRODUCTS_QUERY);
+      await env.UPLOADS.put(`shopify-jobs/${c.slug}.json`, JSON.stringify(j));
+      job = true;
+    } catch (e) { console.log("resync start failed", c.slug, String(e)); }
+  }
   let p = {};
   try { p = await purchases(c.shop, c.token); } catch (e) { console.log("purchase lookup failed", String(e)); }
   if (p.booked && !status.booked_at) {
@@ -149,13 +170,17 @@ export async function appStatus(request, env, waitUntil) {
     await env.UPLOADS.put(`clients/${c.slug}/shopify/status.json`, JSON.stringify(status));
     waitUntil(notifyText(env, `Booked through Shopify: ${c.slug}`, `${c.shop} (${p.shopName}) paid $${p.booked.price.amount} for 2027 reports on ${p.booked.createdAt}.${p.dev ? " (development store test charge)" : ""}`));
   }
+  const counts = live || (status.exported_at ? { orders: status.orders, products: status.products } : null);
   return json({
     ok: true,
     shop: c.shop,
     shopName: p.shopName || c.shop,
-    export: status.exported_at
-      ? { state: "done", at: status.exported_at, orders: status.orders, products: status.products }
-      : { state: job ? "running" : "not_started" },
+    export: {
+      state: job ? (status.exported_at ? "updating" : "running") : (status.exported_at ? "done" : "not_started"),
+      at: status.exported_at || null,
+      orders: counts ? counts.orders : null,
+      products: counts ? counts.products : null,
+    },
     booked: p.booked ? { at: p.booked.createdAt } : null,
     uploadUrl: `https://eprkit.com/intake?code=${encodeURIComponent(await uploadCode(env, c.slug))}`,
     price: PRICE.amount,
@@ -175,7 +200,12 @@ export async function appBook(request, env, waitUntil) {
         confirmationUrl userErrors { field message } } }`,
     { name: PURCHASE_NAME, price: PRICE, returnUrl, test: p.dev });
   const res = d.appPurchaseOneTimeCreate;
-  if (res.userErrors && res.userErrors.length) return json({ ok: false, error: res.userErrors.map((e) => e.message).join("; ") }, 400);
+  if (res.userErrors && res.userErrors.length) {
+    const msg = res.userErrors.map((e) => e.message).join("; ");
+    console.log("charge create failed", c.shop, msg);
+    waitUntil(notifyText(env, `Shopify charge failed: ${c.slug}`, `${c.shop}: ${msg}`));
+    return json({ ok: false, error: "We couldn't open Shopify's payment page. Please try again in a minute, or email support@eprkit.com and we'll sort it out." }, 502);
+  }
   return json({ ok: true, confirmationUrl: res.confirmationUrl });
 }
 
@@ -245,8 +275,10 @@ ul.check{padding-left:18px;margin:8px 0}
     try {
       var d = await call("/api/app/status");
       $("sub").textContent = "Packaging EPR reports for " + d.shopName + ", for every US state you owe.";
-      if (d.export.state === "done") { set("s1","done"); $("s1t").textContent = "Connected. " + n(d.export.orders,"order") + " and " + n(d.export.products,"product") + " from 2026 received."; }
-      else { set("s1","now"); $("s1t").textContent = "Connected. We're pulling your 2026 orders and products; large stores can take an hour. You can close this page."; setTimeout(load, 30000); }
+      var counts = d.export.orders != null ? n(d.export.orders,"order") + " and " + n(d.export.products,"product") + " from 2026" : "";
+      if (d.export.state === "done") { set("s1","done"); $("s1t").textContent = "Connected. " + counts + " received."; }
+      else if (d.export.state === "updating") { set("s1","done"); $("s1t").textContent = "Connected. " + counts + " in your store; syncing the latest changes now."; setTimeout(load, 30000); }
+      else { set("s1","now"); $("s1t").textContent = "Connected. We're pulling " + (counts || "your 2026 orders and products") + "; large stores can take an hour. You can close this page."; setTimeout(load, 30000); }
       if (d.booked) {
         set("s2","done"); $("s2t").innerHTML = '<span class="ok">Booked on ' + new Date(d.booked.at).toLocaleDateString() + ".</span> We'll email you within one business day.";
         set("s3","now"); $("s3a").innerHTML = '<a class="btn ghost" target="_blank" rel="noopener" href="' + d.uploadUrl + '">Open your upload page</a>';
@@ -262,6 +294,7 @@ ul.check{padding-left:18px;margin:8px 0}
       window.open(d.confirmationUrl, "_top");
     } catch (e) { $("err").textContent = e.message; this.disabled = false; }
   });
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) load(); });
   load();
 })();
 </script></body></html>`;
