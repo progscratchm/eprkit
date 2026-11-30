@@ -288,12 +288,16 @@ export async function bookFeed({ request, env }) {
   return new Response(body, { headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
 
-// Runs with the existing 10-minute cron: deletes Daily rooms 3+ hours after their call.
+// Runs with the existing 10-minute cron: deletes Daily rooms 3+ hours after their call,
+// and deletes booking records 12 months after the call (privacy policy promise).
 export async function bookCron(env) {
-  if (!env.UPLOADS || !env.DAILY_API_KEY) return;
+  if (!env.UPLOADS) return;
   const cutoff = Date.now() - 3 * 3600000;
+  const expire = Date.now() - 365 * 86400000;
   for (const key of await allBookings(env)) {
-    if (Date.parse(key.slice(9, -5)) > cutoff) continue;
+    const t = Date.parse(key.slice(9, -5));
+    if (t < expire) { await env.UPLOADS.delete(key); continue; }
+    if (!env.DAILY_API_KEY || t > cutoff) continue;
     const o = await env.UPLOADS.get(key); if (!o) continue;
     const b = JSON.parse(await o.text());
     if (!b.room || b.room_deleted) continue;

@@ -259,6 +259,9 @@ page("guides/index.html", "Guides",
 <h1>Packaging EPR, in plain English.</h1>
 <p class="lead">Short guides for brands that have to file. Each one lists its sources and the date it was last checked.</p>
 <ul class="check">
+  <li><a href="/guides/may-31-epr-deadline.html">May 31, 2027: the packaging EPR reporting deadline, state by state</a></li>
+  <li><a href="/guides/small-producer-exemptions.html">Do you owe packaging EPR reports? Small-producer exemptions in every state</a></li>
+  <li><a href="/guides/epr-penalties-by-state.html">Packaging EPR penalties by state</a></li>
   <li><a href="/guides/california-sb54-supply-report.html">How to file California's SB 54 annual supply report</a></li>
   <li><a href="/guides/oregon-epr-exemptions.html">Oregon packaging EPR: are you exempt?</a></li>
 </ul>
@@ -363,6 +366,9 @@ page("guides/oregon-epr-exemptions.html", "Oregon packaging EPR: are you exempt?
 <p><a class="btn" href="/#pricing">Have us prepare it for you</a></p>
 """)
 
+import guides_extra
+guides_extra.build(page)
+
 # ---------------------------------------------------------------- changes log
 page("changes.html", "Rule changes log",
      "Dated changes to the EPR rules, categories and data behind EPR Kit.",
@@ -401,6 +407,10 @@ page("privacy.html", "Privacy policy",
 <p>To reply to you, to prepare your reports, and to run our business (billing, records). We don't sell personal information or client data, and we don't use client data to market to anyone.</p>
 <h2>Sharing</h2>
 <p>Only with service providers that help us operate (for example email, file storage and payment processing), under confidentiality obligations, or where the law requires it.</p>\n<p>Files you upload at eprkit.com/intake are stored in a private Cloudflare R2 storage bucket that only the EPR Kit team can access, encrypted at rest, and deleted within 30 days of a written request.</p>\n<p>If you connect your Shopify store, we get read-only access to your orders and products. We save each order's number, date, SKUs, quantities, ship-to state and country, and status, and nothing about your customers: no names, emails, street addresses or payment details. The access key is stored in the same private bucket and deleted when you remove the app in Shopify.</p>\n<p>Payments are processed by Stripe. Card and bank details go directly to Stripe and are never seen or stored by us; Stripe's own privacy policy applies to them.</p>
+<h2>Booking a call</h2>
+<p>When you book a call at eprkit.com/book, we collect your name, work email, company, the time you picked and, if you choose a phone call, your phone number. We use them only to hold the time, send your confirmation and calendar invite, and run the call. Bookings are stored in the same private Cloudflare storage as client files.</p>
+<p>Booking confirmations are sent through Resend, and our email runs on Microsoft 365. Video calls run on Daily.co: each call gets its own private room that opens 15 minutes before the call and is deleted a few hours after it. We don't record calls. Daily.co processes the audio and video of the call itself; its own privacy policy applies.</p>
+<p>We delete booking details within 12 months of the call unless you become a client, in which case they're kept with your client records.</p>
 <h2>Retention and deletion</h2>
 <p>Client data is kept while we work together so we can support your filings and answer questions about them, and no longer than 3 years after the last report we deliver to you. We then delete it. If you remove the EPR Kit app from your Shopify store, we delete the access key straight away and the order and product data we pulled from your store within 48 hours of Shopify's deletion request. Ask us at any time and we'll delete your data within 30 days, unless the law requires us to keep it.</p>
 <h2>Security</h2>
@@ -817,12 +827,13 @@ with open(os.path.join(SITE, "book.html"), "w") as f:
     f.write(_h.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="robots" content="noindex">', 1))
 
 # ---------------------------------------------------------------- sitemap
-pages = ["", "guides/", "guides/california-sb54-supply-report.html", "guides/oregon-epr-exemptions.html", "lookup.html",
+pages = ["", "guides/", "guides/california-sb54-supply-report.html", "guides/oregon-epr-exemptions.html",
+         "guides/may-31-epr-deadline.html", "guides/epr-penalties-by-state.html", "guides/small-producer-exemptions.html", "lookup.html",
          "methodology.html", "sample-report.html", "changes.html", "privacy.html", "terms.html"]
 with open(os.path.join(SITE, "sitemap.xml"), "w") as f:
     f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
     for p in pages:
-        f.write(f"  <url><loc>https://eprkit.com/{p}</loc><lastmod>2026-11-26</lastmod></url>\n")
+        f.write(f"  <url><loc>https://eprkit.com/{p}</loc><lastmod>2026-11-30</lastmod></url>\n")
     f.write("</urlset>\n")
 with open(os.path.join(SITE, "robots.txt"), "w") as f:
     f.write("User-agent: *\nDisallow: /intake\nDisallow: /book\nDisallow: /api/\nSitemap: https://eprkit.com/sitemap.xml\n")

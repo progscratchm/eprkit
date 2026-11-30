@@ -35,8 +35,8 @@
     <div class="conn live">
       <span class="clogo shop" aria-hidden="true">S</span>
       <div><b>Connect your Shopify store in one click</b>
-      <span>Approve read-only access in your Shopify admin. We pull your orders and products ourselves: no exports, no spreadsheets.</span></div>
-      <span class="state">Live</span>
+      <span>Approve read-only access in your Shopify admin and we pull your orders and products ourselves. Until our app is approved, send us your Shopify order and product exports; it takes about 10 minutes.</span></div>
+      <span class="state">Awaiting Shopify approval</span>
     </div>
     <div class="conn">
       <span class="clogo amz" aria-hidden="true">a</span>
@@ -281,7 +281,7 @@
   const STATES = [
     {id:"CA", name:"California", share:0.116, test:"caSales", limit:1000000, tonLbs:null, note:"Exempt below $1M in California sales, but the exemption must be applied for"},
     {id:"OR", name:"Oregon", share:0.0126, test:"rev", limit:5000000, tonLbs:2204.6, note:"Exempt below $5M global revenue or under 1 metric ton into Oregon"},
-    {id:"CO", name:"Colorado", share:0.0176, test:"rev", limit:5600000, tonLbs:2000, note:"Exempt below about $5.6M gross revenue (inflation-adjusted) or under 1 ton into Colorado"},
+    {id:"CO", name:"Colorado", share:0.0176, test:"rev", limit:5779297, tonLbs:2000, note:"Exempt below $5,779,297 global gross revenue (adjusted for inflation each July 1) or under 1 ton into Colorado"},
     {id:"WA", name:"Washington", share:0.0233, test:"rev", limit:5000000, tonLbs:2000, note:"Exempt below about $5M revenue or under 1 ton; program starting up"},
     {id:"MN", name:"Minnesota", share:0.0171, test:"rev", limit:2000000, tonLbs:2000, note:"Exempt below $2M global revenue or under 1 ton (sources differ on whether both tests apply)"},
     {id:"MD", name:"Maryland", share:0.0184, test:"rev", limit:2000000, tonLbs:2000, note:"Exempt below $2M global revenue or under 1 ton"}
